@@ -2,6 +2,8 @@ package net.hfstack.rallyguard.network;
 
 import dev.sterner.guardvillagers.common.entity.GuardEntity;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.hfstack.rallyguard.combat.GuardCombatState;
+import net.hfstack.rallyguard.combat.ProtectedAllyPolicy;
 import net.hfstack.rallyguard.config.RallyConfig;
 import net.hfstack.rallyguard.contract.GuardOwnership;
 import net.hfstack.rallyguard.network.payload.GuardActionC2SPayload;
@@ -116,7 +118,7 @@ public final class GuardCommandNetworking {
                 GuardOrders.setRallied(guard, false);
                 GuardOrders.setWaiting(guard, false);
                 GuardRoutes.deactivate(guard);
-                stopGuardActions(guard);
+                GuardCombatState.disengage(guard);
                 player.sendMessage(Text.translatable("gui.rallyguard.command.summoned"), true);
             }
             case NetworkConstants.ACTION_FOLLOW -> {
@@ -125,7 +127,7 @@ public final class GuardCommandNetworking {
                 GuardOrders.setRallied(guard, false);
                 GuardOrders.setWaiting(guard, false);
                 GuardRoutes.deactivate(guard);
-                stopGuardActions(guard);
+                GuardCombatState.disengage(guard);
                 guard.setFollowing(true);
                 player.sendMessage(Text.translatable("gui.rallyguard.command.follow_on"), true);
             }
@@ -136,7 +138,7 @@ public final class GuardCommandNetworking {
                 GuardOrders.setRallied(guard, false);
                 GuardOrders.setWaiting(guard, true);
                 GuardRoutes.deactivate(guard);
-                stopGuardActions(guard);
+                GuardCombatState.disengage(guard);
                 player.sendMessage(Text.translatable("gui.rallyguard.command.wait_on"), true);
             }
             case NetworkConstants.ACTION_TOGGLE_PATROL -> {
@@ -147,7 +149,7 @@ public final class GuardCommandNetworking {
                     GuardOrders.setRallied(guard, false);
                     GuardOrders.setWaiting(guard, true);
                     GuardRoutes.deactivate(guard);
-                    stopGuardActions(guard);
+                    GuardCombatState.disengage(guard);
                     player.sendMessage(Text.translatable("gui.rallyguard.command.patrol_off"), true);
                 } else {
                     guard.setFollowing(false);
@@ -156,7 +158,7 @@ public final class GuardCommandNetworking {
                     GuardRoutes.deactivate(guard);
                     guard.setPatrolPos(player.getBlockPos());
                     guard.setPatrolling(true);
-                    stopGuardActions(guard);
+                    GuardCombatState.disengage(guard);
                     player.sendMessage(Text.translatable("gui.rallyguard.command.patrol_on"), true);
                 }
             }
@@ -166,12 +168,6 @@ public final class GuardCommandNetworking {
             default -> {
             }
         }
-    }
-
-    private static void stopGuardActions(GuardEntity guard) {
-        guard.setTarget(null);
-        guard.setAttacking(false);
-        guard.getNavigation().stop();
     }
 
     private static void handleRouteUpdate(ServerPlayerEntity player, GuardRouteUpdateC2SPayload payload) {
@@ -205,7 +201,7 @@ public final class GuardCommandNetworking {
                 }
                 GuardRouteState route = new GuardRouteState(true, 0, waitTicks, 0, points);
                 GuardRoutes.applyToGuard(guard, route);
-                stopGuardActions(guard);
+                GuardCombatState.disengage(guard);
                 guard.setPatrolPos(route.currentPoint());
                 guard.setPatrolling(true);
                 player.sendMessage(Text.translatable("gui.rallyguard.route.started"), true);
@@ -217,7 +213,7 @@ public final class GuardCommandNetworking {
                 guard.setFollowing(false);
                 guard.setPatrolPos(null);
                 GuardOrders.setWaiting(guard, true);
-                stopGuardActions(guard);
+                GuardCombatState.disengage(guard);
                 player.sendMessage(Text.translatable("gui.rallyguard.route.paused"), true);
             }
             case NetworkConstants.ROUTE_CLEAR -> {
@@ -226,7 +222,7 @@ public final class GuardCommandNetworking {
                 guard.setFollowing(false);
                 guard.setPatrolPos(null);
                 GuardOrders.setWaiting(guard, true);
-                stopGuardActions(guard);
+                GuardCombatState.disengage(guard);
                 player.sendMessage(Text.translatable("gui.rallyguard.route.cleared"), true);
             }
             default -> {
@@ -245,7 +241,7 @@ public final class GuardCommandNetworking {
             player.sendMessage(Text.translatable("gui.rallyguard.combat.no_target"), true);
             return;
         }
-        if (target == player || GuardOwnership.isOwnedBy(target, player.getUuid())) {
+        if (ProtectedAllyPolicy.isProtectedAlly(player.getUuid(), target)) {
             player.sendMessage(Text.translatable("gui.rallyguard.combat.invalid_target"), true);
             return;
         }
