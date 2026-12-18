@@ -86,6 +86,20 @@ class SquadScreenModelTest {
         assertEquals(3, model.filteredGuards().size());
     }
 
+    @Test
+    void nameValidationRejectsWhitespaceWithoutSendingItToTheServer() {
+        assertEquals(SquadScreenModel.NameValidation.EMPTY,
+                SquadScreenModel.validateName("   ", 24));
+    }
+
+    @Test
+    void nameValidationRejectsNamesBeyondTheConfiguredCodePointLimit() {
+        assertEquals(SquadScreenModel.NameValidation.VALID,
+                SquadScreenModel.validateName("123456789012345678901234", 24));
+        assertEquals(SquadScreenModel.NameValidation.TOO_LONG,
+                SquadScreenModel.validateName("1234567890123456789012345", 24));
+    }
+
     private static GuardListS2CPayload snapshot() {
         return new GuardListS2CPayload(
                 true,

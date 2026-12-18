@@ -47,13 +47,21 @@ public record GuardListS2CPayload(boolean squadsEnabled, List<SquadEntry> squads
     public record Entry(int entityId, UUID guardId, String name, boolean patrolling, int status, boolean routeActive,
                         int routeWaitSeconds, List<Point> routePoints, Optional<Component> rank,
                         Optional<Component> settlement, Optional<UUID> squadId, Optional<UUID> namedRouteId,
-                        boolean captain, int categoryId, boolean dismissible) {
+                        boolean captain, int categoryId, boolean dismissible, int level) {
         public Entry {
             routePoints = List.copyOf(routePoints);
             rank = rank == null ? Optional.empty() : rank;
             settlement = settlement == null ? Optional.empty() : settlement;
             squadId = squadId == null ? Optional.empty() : squadId;
             namedRouteId = namedRouteId == null ? Optional.empty() : namedRouteId;
+        }
+
+        public Entry(int entityId, UUID guardId, String name, boolean patrolling, int status, boolean routeActive,
+                     int routeWaitSeconds, List<Point> routePoints, Optional<Component> rank,
+                     Optional<Component> settlement, Optional<UUID> squadId, Optional<UUID> namedRouteId,
+                     boolean captain, int categoryId, boolean dismissible) {
+            this(entityId, guardId, name, patrolling, status, routeActive, routeWaitSeconds, routePoints,
+                    rank, settlement, squadId, namedRouteId, captain, categoryId, dismissible, 1);
         }
 
         public Entry(int entityId, UUID guardId, String name, boolean patrolling, int status, boolean routeActive,
@@ -137,6 +145,7 @@ public record GuardListS2CPayload(boolean squadsEnabled, List<SquadEntry> squads
                         buf.writeBoolean(e.captain());
                         buf.writeVarInt(e.categoryId());
                         buf.writeBoolean(e.dismissible());
+                        buf.writeVarInt(e.level());
                     }
                 }
 
@@ -192,6 +201,7 @@ public record GuardListS2CPayload(boolean squadsEnabled, List<SquadEntry> squads
                         boolean captain = buf.readBoolean();
                         int categoryId = buf.readVarInt();
                         boolean dismissible = buf.readBoolean();
+                        int level = buf.readVarInt();
                         list.add(new Entry(
                                 id,
                                 guardId,
@@ -207,7 +217,8 @@ public record GuardListS2CPayload(boolean squadsEnabled, List<SquadEntry> squads
                                 namedRouteId,
                                 captain,
                                 categoryId,
-                                dismissible
+                                dismissible,
+                                level
                         ));
                     }
                     return new GuardListS2CPayload(squadsEnabled, squads, namedRoutes, list);

@@ -2,6 +2,7 @@ package net.hfstack.rallyguard.screen;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.hfstack.rallyguard.api.command.GuardCommandScope;
+import net.hfstack.rallyguard.config.RallyConfig;
 import net.hfstack.rallyguard.network.NetworkConstants;
 import net.hfstack.rallyguard.network.payload.GuardListS2CPayload;
 import net.hfstack.rallyguard.network.payload.GuardSquadAssignmentC2SPayload;
@@ -24,11 +25,22 @@ public final class SquadManagementScreen extends Screen {
     private static final int WHITE = 0xFFFFFFFF;
     private static final int MUTED = 0xFFAAAAAA;
     private static final int GOLD = 0xFFFFC94A;
+    private static final int ERROR = 0xFFFF5555;
     private static final int SECTION = 0xFF777777;
-    private static final int DIVIDER = 0x88777777;
-    private static final int PANEL_HEIGHT = 320;
     private static final int MAX_PANEL_WIDTH = 700;
-    private static final int ROW_HEIGHT = 32;
+    private static final int SCREEN_PAD = 12;
+    private static final int PANEL_PADDING = ScreenLayout.LEDGER_PANEL_PADDING;
+    private static final int NAVIGATION_GAP = 8;
+    private static final int CONTENT_PADDING = GuiLayout.CONTENT_PADDING;
+    private static final int BUTTON_HEIGHT = GuiLayout.BUTTON_HEIGHT;
+    private static final int GAP = GuiLayout.CONTROL_GAP;
+    private static final int BACK_BUTTON_WIDTH = 70;
+    private static final int TRANSFER_BUTTON_WIDTH = 36;
+    private static final int TRANSFER_GAP = TRANSFER_BUTTON_WIDTH + CONTENT_PADDING * 2;
+    private static final int ROSTER_ROWS = 4;
+    private static final int ROSTER_ROW_HEIGHT = 28;
+    private static final int ROSTER_ROW_GAP = 2;
+    private static final int PANEL_HEIGHT = ScreenLayout.LEDGER_PANEL_HEIGHT;
     private static final int SQUAD_TABS = 4;
 
     private GuardListS2CPayload snapshot;
@@ -39,6 +51,7 @@ public final class SquadManagementScreen extends Screen {
     private UUID selectedAvailableGuard;
     private UUID selectedMemberGuard;
     private EditBox nameBox;
+    private Component nameFeedback;
 
     public SquadManagementScreen(GuardListS2CPayload snapshot, GuardCommandScope returnScope) {
         super(Component.translatable("gui.rallyguard.squad.manage_title"));
@@ -71,19 +84,28 @@ public final class SquadManagementScreen extends Screen {
         clampSelection();
         clampPages();
         int x = panelX();
-        int y = panelY();
         int panelW = panelWidth();
-        int columnW = columnWidth();
-        int rightX = x + panelW - 14 - columnW;
+        ScreenLayout.TopBar topBar = topBar();
+        List<ScreenLayout.HorizontalSpan> columns = columns();
+        ScreenLayout.HorizontalSpan leftColumn = columns.getFirst();
+        ScreenLayout.HorizontalSpan rightColumn = columns.getLast();
+        int innerX = x + PANEL_PADDING;
+        int innerRight = x + panelW - PANEL_PADDING;
 
         int renameW = 72;
         int newW = 52;
         int deleteW = 62;
-        int nameW = Math.max(100, panelW - 28 - renameW - newW - deleteW - 12);
-        nameBox = new EditBox(font, x + 14, y + 30, nameW, 20,
+        ScreenLayout.SquadTopControls topControls = ScreenLayout.squadTopControls(
+                innerX, innerRight - innerX, BACK_BUTTON_WIDTH, renameW, newW, deleteW, GAP);
+        addRenderableWidget(Button.builder(Component.translatable("gui.rallyguard.route.back"), button -> back())
+                .bounds(topControls.back().x(), topBar.buttonsY(),
+                        topControls.back().width(), BUTTON_HEIGHT).build());
+        nameBox = new EditBox(font, topControls.name().x(), topBar.buttonsY(),
+                topControls.name().width(), BUTTON_HEIGHT,
                 Component.translatable("gui.rallyguard.squad.name"));
         nameBox.setMaxLength(48);
         selected().ifPresent(squad -> nameBox.setValue(squad.name()));
+        nameBox.setResponder(value -> nameFeedback = null);
         addRenderableWidget(nameBox);
 
         Button rename = Button.builder(
@@ -91,79 +113,87 @@ public final class SquadManagementScreen extends Screen {
                         ? Component.translatable("gui.rallyguard.squad.rename")
                         : Component.translatable("gui.rallyguard.squad.create"),
                 button -> submitName()
-        ).bounds(x + 18 + nameW, y + 30, renameW, 20).build();
+        ).bounds(topControls.rename().x(), topBar.buttonsY(),
+                topControls.rename().width(), BUTTON_HEIGHT).build();
         addRenderableWidget(rename);
         addRenderableWidget(Button.builder(Component.translatable("gui.rallyguard.squad.new"), button -> newSquad())
-                .bounds(x + 22 + nameW + renameW, y + 30, newW, 20).build());
+                .bounds(topControls.createNew().x(), topBar.buttonsY(),
+                        topControls.createNew().width(), BUTTON_HEIGHT).build());
         Button delete = Button.builder(Component.translatable("gui.rallyguard.squad.delete"), button -> confirmDelete())
-                .bounds(x + 26 + nameW + renameW + newW, y + 30, deleteW, 20).build();
+                .bounds(topControls.delete().x(), topBar.buttonsY(),
+                        topControls.delete().width(), BUTTON_HEIGHT).build();
         delete.active = selected().isPresent();
         addRenderableWidget(delete);
 
+        int squadTabsY = squadNavigationLayout().tabsY();
+        ScreenLayout.SquadTabRow tabRow = ScreenLayout.squadTabRow(
+                innerX, innerRight - innerX, GuiLayout.COMPACT_BUTTON_WIDTH, GAP);
         Button previousSquad = Button.builder(Component.literal("<"), button -> changeSquad(-1))
-                .bounds(x + 14, y + 58, 24, 20).build();
+                .bounds(tabRow.previous().x(), squadTabsY,
+                        tabRow.previous().width(), BUTTON_HEIGHT).build();
         previousSquad.active = !snapshot.squads().isEmpty() && selectedSquad > 0;
         addRenderableWidget(previousSquad);
         Button nextSquad = Button.builder(Component.literal(">"), button -> changeSquad(1))
-                .bounds(x + 42, y + 58, 24, 20).build();
+                .bounds(tabRow.next().x(), squadTabsY,
+                        tabRow.next().width(), BUTTON_HEIGHT).build();
         nextSquad.active = selectedSquad >= 0 && selectedSquad < snapshot.squads().size() - 1;
         addRenderableWidget(nextSquad);
-        int squadTabsY = y + (compactLayout() ? 54 : 58);
-        previousSquad.setY(squadTabsY);
-        nextSquad.setY(squadTabsY);
-        addSquadTabs(x + 72, squadTabsY, panelW - 86);
+        addSquadTabs(tabRow.tabs().x(), squadTabsY, tabRow.tabs().width());
 
         List<GuardListS2CPayload.Entry> available = availableGuards();
         List<GuardListS2CPayload.Entry> members = memberGuards();
-        addGuardRows(available, availablePage, x + 14, columnW, selectedAvailableGuard,
+        addGuardRows(available, availablePage, leftColumn, selectedAvailableGuard,
                 guard -> {
                     selectedAvailableGuard = guard.guardId();
                     selectedMemberGuard = null;
                     rebuildControls();
                 });
-        addGuardRows(members, memberPage, rightX, columnW, selectedMemberGuard,
+        addGuardRows(members, memberPage, rightColumn, selectedMemberGuard,
                 guard -> {
                     selectedMemberGuard = guard.guardId();
                     selectedAvailableGuard = null;
                     rebuildControls();
                 });
 
-        int transferX = x + panelW / 2 - 18;
+        ScreenLayout.VerticalSpan listCard = listCardVerticalSpan();
+        int transferX = leftColumn.x() + leftColumn.width()
+                + (TRANSFER_GAP - TRANSFER_BUTTON_WIDTH) / 2;
+        int transferY = ScreenLayout.centeredBlockY(
+                listCard.y() + 1, listCard.y() + listCard.height(), BUTTON_HEIGHT * 2 + GAP);
         Button assign = Button.builder(Component.literal("→"), button -> assignSelected())
-                .bounds(transferX, y + 139, 36, 20).build();
+                .bounds(transferX, transferY, TRANSFER_BUTTON_WIDTH, BUTTON_HEIGHT).build();
         assign.active = selected().isPresent() && selectedAvailable().isPresent();
         addRenderableWidget(assign);
         Button remove = Button.builder(Component.literal("←"), button -> removeSelected())
-                .bounds(transferX, y + 167, 36, 20).build();
+                .bounds(transferX, transferY + BUTTON_HEIGHT + GAP,
+                        TRANSFER_BUTTON_WIDTH, BUTTON_HEIGHT).build();
         remove.active = selected().isPresent() && selectedMember().isPresent();
         addRenderableWidget(remove);
 
-        int bottom = y + panelHeight() - 42;
+        ScreenLayout.VerticalSpan pager = pagerVerticalSpan();
+        int leftPagerX = leftColumn.x() + CONTENT_PADDING;
+        int rightPagerX = rightColumn.x() + CONTENT_PADDING;
         addRenderableWidget(Button.builder(Component.literal("<"), button -> changeAvailablePage(-1))
-                .bounds(x + 24, bottom, 24, 20).build());
+                .bounds(leftPagerX, pager.y(), GuiLayout.COMPACT_BUTTON_WIDTH, pager.height()).build());
         addRenderableWidget(Button.builder(Component.literal(">"), button -> changeAvailablePage(1))
-                .bounds(x + 52, bottom, 24, 20).build());
+                .bounds(leftPagerX + GuiLayout.COMPACT_BUTTON_WIDTH + GAP, pager.y(),
+                        GuiLayout.COMPACT_BUTTON_WIDTH, pager.height()).build());
         addRenderableWidget(Button.builder(Component.literal("<"), button -> changeMemberPage(-1))
-                .bounds(rightX + 10, bottom, 24, 20).build());
+                .bounds(rightPagerX, pager.y(), GuiLayout.COMPACT_BUTTON_WIDTH, pager.height()).build());
         addRenderableWidget(Button.builder(Component.literal(">"), button -> changeMemberPage(1))
-                .bounds(rightX + 38, bottom, 24, 20).build());
+                .bounds(rightPagerX + GuiLayout.COMPACT_BUTTON_WIDTH + GAP, pager.y(),
+                        GuiLayout.COMPACT_BUTTON_WIDTH, pager.height()).build());
 
-        int officerX = rightX + 110;
-        int backX = x + panelW - 94;
-        boolean compactControls = panelWidth() < 600;
-        int actionY = compactControls ? bottom - 30 : bottom;
-        if (compactControls) {
-            officerX = rightX + 10;
-        }
+        int officerX = rightColumn.x() + rightColumn.width() - CONTENT_PADDING - BACK_BUTTON_WIDTH;
+        int actionY = compactControls() ? pager.y() - BUTTON_HEIGHT - GAP : pager.y();
         Button officer = Button.builder(Component.translatable(
                         selectedMember().filter(this::isOfficer).isPresent()
                                 ? "gui.rallyguard.squad.clear_officer"
                                 : "gui.rallyguard.squad.make_officer"),
-                button -> toggleOfficer()).bounds(officerX, actionY, Math.max(64, backX - officerX - 8), 20).build();
+                button -> toggleOfficer()).bounds(
+                        officerX, actionY, BACK_BUTTON_WIDTH, BUTTON_HEIGHT).build();
         officer.active = selectedMember().filter(GuardListS2CPayload.Entry::captain).isPresent();
         addRenderableWidget(officer);
-        addRenderableWidget(Button.builder(Component.translatable("gui.rallyguard.route.back"), button -> back())
-                .bounds(backX, actionY, 70, 20).build());
     }
 
     private void addSquadTabs(int tabsX, int tabsY, int availableWidth) {
@@ -171,32 +201,48 @@ public final class SquadManagementScreen extends Screen {
         if (count == 0) return;
         int selectedExisting = Math.min(selectedSquad, snapshot.squads().size() - 1);
         int start = Math.max(0, Math.min(selectedExisting - count + 1, snapshot.squads().size() - count));
-        int gap = GuiLayout.CONTROL_GAP;
-        int tabWidth = Math.max(48, (availableWidth - gap * (count - 1)) / count);
+        List<ScreenLayout.HorizontalSpan> tabs =
+                ScreenLayout.evenlySpacedHorizontalSpans(tabsX, availableWidth, count, GAP);
         for (int offset = 0; offset < count; offset++) {
             int index = start + offset;
             GuardListS2CPayload.SquadEntry squad = snapshot.squads().get(index);
+            ScreenLayout.HorizontalSpan tabSpan = tabs.get(offset);
             Button tab = Button.builder(Component.literal(squad.name()), button -> selectSquad(index))
-                    .bounds(tabsX + offset * (tabWidth + gap), tabsY, tabWidth, 20).build();
+                    .bounds(tabSpan.x(), tabsY, tabSpan.width(), BUTTON_HEIGHT).build();
             tab.active = index != selectedSquad;
             addRenderableWidget(tab);
         }
     }
 
-    private void addGuardRows(List<GuardListS2CPayload.Entry> guards, int page, int rowX, int rowW,
+    private void addGuardRows(List<GuardListS2CPayload.Entry> guards, int page,
+                              ScreenLayout.HorizontalSpan column,
                               UUID selectedGuard, java.util.function.Consumer<GuardListS2CPayload.Entry> onSelect) {
         int start = page * rowsPerPage();
         int end = Math.min(start + rowsPerPage(), guards.size());
+        ScreenLayout.HorizontalSpan rowSpan = ScreenLayout.ledgerRosterSpan(column.x(), column.width(), 0);
         for (int i = start; i < end; i++) {
             GuardListS2CPayload.Entry guard = guards.get(i);
-            int rowY = panelY() + listTop() + (i - start) * ROW_HEIGHT;
+            int rowY = rowY(i - start);
             Button row = Button.builder(Component.empty(), button -> onSelect.accept(guard))
-                    .bounds(rowX + 10, rowY, rowW - 20, ROW_HEIGHT - 2).build();
+                    .bounds(rowSpan.x(), rowY, rowSpan.width(), ROSTER_ROW_HEIGHT).build();
             addRenderableWidget(row);
         }
     }
 
     private void submitName() {
+        int maximumNameLength = RallyConfig.maxSquadNameLength();
+        SquadScreenModel.NameValidation validation =
+                SquadScreenModel.validateName(nameBox.getValue(), maximumNameLength);
+        if (validation == SquadScreenModel.NameValidation.EMPTY) {
+            nameFeedback = Component.translatable("gui.rallyguard.squad.invalid_name");
+            return;
+        }
+        if (validation == SquadScreenModel.NameValidation.TOO_LONG) {
+            nameFeedback = Component.translatable(
+                    "gui.rallyguard.squad.name_too_long", maximumNameLength);
+            return;
+        }
+        nameFeedback = null;
         Optional<GuardListS2CPayload.SquadEntry> squad = selected();
         ClientPlayNetworking.send(new SquadDefinitionC2SPayload(
                 squad.isPresent() ? NetworkConstants.SQUAD_RENAME : NetworkConstants.SQUAD_CREATE,
@@ -205,6 +251,7 @@ public final class SquadManagementScreen extends Screen {
     }
 
     private void newSquad() {
+        nameFeedback = null;
         selectedSquad = snapshot.squads().size();
         selectedAvailableGuard = null;
         selectedMemberGuard = null;
@@ -380,56 +427,82 @@ public final class SquadManagementScreen extends Screen {
         int x = panelX();
         int y = panelY();
         int panelW = panelWidth();
-        int columnW = columnWidth();
-        int rightX = x + panelW - 14 - columnW;
+        List<ScreenLayout.HorizontalSpan> columns = columns();
+        ScreenLayout.HorizontalSpan leftColumn = columns.getFirst();
+        ScreenLayout.HorizontalSpan rightColumn = columns.getLast();
+        ScreenLayout.TopBar topBar = topBar();
+        int contentTop = contentTop();
+        int contentBottom = topBar.contentBottomY();
+        ScreenLayout.SectionHeader header = ScreenLayout.ledgerSectionHeader(
+                contentTop, font.lineHeight, compactLayout());
+        ScreenLayout.VerticalSpan listCardVertical = listCardVerticalSpan();
+        ScreenLayout.HorizontalSpan leftListCard =
+                ScreenLayout.ledgerRosterCardSpan(leftColumn.x(), leftColumn.width(), 0);
+        ScreenLayout.HorizontalSpan rightListCard =
+                ScreenLayout.ledgerRosterCardSpan(rightColumn.x(), rightColumn.width(), 0);
         graphics.fill(x, y, x + panelW, y + panelHeight(), 0xF0101010);
         graphics.outline(x, y, panelW, panelHeight(), WHITE);
-        graphics.centeredText(font, title, width / 2, y + 10, WHITE);
+        graphics.centeredText(font, title, width / 2, topBar.titleY(), WHITE);
+        if (nameFeedback != null) {
+            String feedback = trimToWidth(nameFeedback.getString(), panelW - PANEL_PADDING * 2);
+            graphics.centeredText(font, Component.literal(feedback), width / 2,
+                    topBar.titleY() + font.lineHeight + 2, ERROR);
+        }
+        graphics.outline(leftColumn.x(), contentTop, leftColumn.width(), contentBottom - contentTop, SECTION);
+        graphics.outline(rightColumn.x(), contentTop, rightColumn.width(), contentBottom - contentTop, SECTION);
+        graphics.outline(leftListCard.x(), listCardVertical.y(),
+                leftListCard.width(), listCardVertical.height(), SECTION);
+        graphics.outline(rightListCard.x(), listCardVertical.y(),
+                rightListCard.width(), listCardVertical.height(), SECTION);
 
         String selectedName = selected().map(GuardListS2CPayload.SquadEntry::name)
                 .orElseGet(() -> Component.translatable("gui.rallyguard.squad.new").getString());
-        int headingY = y + (compactLayout() ? 80 : 91);
-        int contentTop = headingY - 10;
-        int contentBottom = y + panelHeight() - 14;
-        boolean compactControls = panelWidth() < 600;
-        int footerTop = y + panelHeight() - 50;
-        graphics.outline(x + 14, contentTop, columnW, contentBottom - contentTop, SECTION);
-        graphics.outline(rightX, contentTop, columnW, contentBottom - contentTop, SECTION);
-        graphics.text(font, Component.translatable("gui.rallyguard.squad.available"), x + 24, headingY, WHITE);
-        graphics.text(font, Component.translatable("gui.rallyguard.squad.members", selectedName), rightX + 10, headingY, WHITE);
-        graphics.fill(x + 24, headingY + 16, x + 14 + columnW - 10, headingY + 17, DIVIDER);
-        graphics.fill(rightX + 10, headingY + 16, rightX + columnW - 10, headingY + 17, DIVIDER);
-        graphics.fill(x + 24, footerTop, x + 14 + columnW - 10, footerTop + 1, DIVIDER);
-        graphics.fill(rightX + 10, footerTop, rightX + columnW - 10, footerTop + 1, DIVIDER);
+        graphics.text(font, Component.translatable("gui.rallyguard.squad.available"),
+                leftColumn.x() + CONTENT_PADDING, header.titleY(), WHITE);
+        graphics.text(font, Component.translatable("gui.rallyguard.squad.members", selectedName),
+                rightColumn.x() + CONTENT_PADDING, header.titleY(), WHITE);
 
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        drawGuardRows(graphics, availableGuards(), availablePage, x + 14, columnW, selectedAvailableGuard, true);
-        drawGuardRows(graphics, memberGuards(), memberPage, rightX, columnW, selectedMemberGuard, false);
+        drawGuardRows(graphics, availableGuards(), availablePage, leftColumn, selectedAvailableGuard, true);
+        drawGuardRows(graphics, memberGuards(), memberPage, rightColumn, selectedMemberGuard, false);
         int pagesAvailable = pageCount(availableGuards().size());
         int pagesMembers = pageCount(memberGuards().size());
+        ScreenLayout.VerticalSpan pager = pagerVerticalSpan();
+        int pageLabelOffset = (GuiLayout.COMPACT_BUTTON_WIDTH + GAP) * 2 + CONTENT_PADDING;
         graphics.text(font, Component.literal((availablePage + 1) + " / " + pagesAvailable),
-                x + 84, y + panelHeight() - 36, MUTED);
+                leftColumn.x() + CONTENT_PADDING + pageLabelOffset,
+                ScreenLayout.centeredLineY(pager.y(), pager.height(), font.lineHeight), MUTED);
         graphics.text(font, Component.literal((memberPage + 1) + " / " + pagesMembers),
-                rightX + 70, y + panelHeight() - 36, MUTED);
+                rightColumn.x() + CONTENT_PADDING + pageLabelOffset,
+                ScreenLayout.centeredLineY(pager.y(), pager.height(), font.lineHeight), MUTED);
     }
 
     private void drawGuardRows(GuiGraphicsExtractor graphics, List<GuardListS2CPayload.Entry> guards, int page,
-                               int rowX, int rowW, UUID selectedGuard, boolean showSquad) {
+                               ScreenLayout.HorizontalSpan column,
+                               UUID selectedGuard, boolean showSquad) {
         int start = page * rowsPerPage();
         int end = Math.min(start + rowsPerPage(), guards.size());
+        ScreenLayout.HorizontalSpan rowSpan = ScreenLayout.ledgerRosterSpan(column.x(), column.width(), 0);
         for (int i = start; i < end; i++) {
             GuardListS2CPayload.Entry guard = guards.get(i);
-            int rowY = panelY() + listTop() + (i - start) * ROW_HEIGHT;
+            int rowY = rowY(i - start);
+            ScreenLayout.TextLines textLines = ScreenLayout.rosterRowTextLines(
+                    rowY, ROSTER_ROW_HEIGHT, font.lineHeight, 2);
             int color = guard.guardId().equals(selectedGuard) ? GOLD : WHITE;
             String captain = guard.captain()
                     ? " · " + Component.translatable("gui.rallyguard.muster.captain").getString() : "";
-            graphics.text(font, Component.literal(trimToWidth(guard.name() + captain, rowW - 32)), rowX + 16, rowY + 5, color);
-            String rank = guard.rank().map(Component::getString).orElse("");
+            graphics.text(font, Component.literal(trimToWidth(
+                            guard.name() + captain, rowSpan.width() - CONTENT_PADDING * 2)),
+                    rowSpan.x() + CONTENT_PADDING, textLines.firstY(), color);
             String squad = showSquad
                     ? squadName(guard.squadId()).orElse(Component.translatable("gui.rallyguard.squad.scope_unassigned").getString())
                     : Component.translatable("gui.rallyguard.squad.member").getString();
-            String detail = rank.isBlank() ? squad : rank + " · " + squad;
-            graphics.text(font, Component.literal(trimToWidth(detail, rowW - 32)), rowX + 16, rowY + 17, MUTED);
+            String detail = GuardSummaryText.rosterDetail(
+                    guard.level(), guard.rank(), Component.literal(squad)
+            ).getString();
+            graphics.text(font, Component.literal(trimToWidth(
+                            detail, rowSpan.width() - CONTENT_PADDING * 2)),
+                    rowSpan.x() + CONTENT_PADDING, textLines.secondY(), MUTED);
         }
     }
 
@@ -438,11 +511,12 @@ public final class SquadManagementScreen extends Screen {
     }
 
     private int panelWidth() {
-        return Math.min(MAX_PANEL_WIDTH, Math.max(420, width - 24));
+        return Math.min(MAX_PANEL_WIDTH, Math.max(420, width - SCREEN_PAD * 2));
     }
 
-    private int columnWidth() {
-        return Math.max(150, (panelWidth() - 82) / 2);
+    private List<ScreenLayout.HorizontalSpan> columns() {
+        return ScreenLayout.equalColumnSpans(
+                panelX(), panelWidth(), PANEL_PADDING, TRANSFER_GAP);
     }
 
     private int panelX() {
@@ -454,7 +528,7 @@ public final class SquadManagementScreen extends Screen {
     }
 
     private int panelHeight() {
-        return Math.min(PANEL_HEIGHT, Math.max(220, height - 12));
+        return Math.min(PANEL_HEIGHT, Math.max(220, height - SCREEN_PAD));
     }
 
     private boolean compactLayout() {
@@ -462,18 +536,51 @@ public final class SquadManagementScreen extends Screen {
     }
 
     private int rowsPerPage() {
-        if (panelHeight() < 230) return 1;
-        if (panelHeight() < 260) return 2;
-        if (panelWidth() < 600 && panelHeight() < 272) return 2;
-        return compactLayout() ? 3 : 4;
+        return ScreenLayout.ledgerRosterPageSize(listCardVerticalSpan().height());
     }
 
     private int pageCount(int entries) {
         return Math.max(1, (entries + rowsPerPage() - 1) / rowsPerPage());
     }
 
-    private int listTop() {
-        return compactLayout() ? 108 : 120;
+    private boolean compactControls() {
+        return panelWidth() < 600;
+    }
+
+    private ScreenLayout.TopBar topBar() {
+        return ScreenLayout.ledgerTopBar(
+                panelY(), panelHeight(), font.lineHeight - 1, BUTTON_HEIGHT, PANEL_PADDING);
+    }
+
+    private int contentTop() {
+        return squadNavigationLayout().contentY();
+    }
+
+    private ScreenLayout.SquadNavigationLayout squadNavigationLayout() {
+        return ScreenLayout.squadNavigationLayout(
+                topBar().buttonsY(), BUTTON_HEIGHT, NAVIGATION_GAP);
+    }
+
+    private ScreenLayout.VerticalSpan pagerVerticalSpan() {
+        return ScreenLayout.ledgerPagerVerticalSpan(
+                topBar().contentBottomY(), BUTTON_HEIGHT, CONTENT_PADDING);
+    }
+
+    private ScreenLayout.VerticalSpan listCardVerticalSpan() {
+        return ScreenLayout.squadListCardVerticalSpan(
+                contentTop(), topBar().contentBottomY(), font.lineHeight,
+                compactLayout(), compactControls(), CONTENT_PADDING, BUTTON_HEIGHT, GAP);
+    }
+
+    private int rowY(int rowIndex) {
+        ScreenLayout.VerticalSpan card = listCardVerticalSpan();
+        int rowsTop = compactControls()
+                ? card.y() + Math.max(2, CONTENT_PADDING / 5)
+                : ScreenLayout.centeredRowsTop(
+                        card.y(), card.height(), rowsPerPage(),
+                        ROSTER_ROW_HEIGHT, ROSTER_ROW_GAP);
+        return rowsTop
+                + Math.max(0, rowIndex) * (ROSTER_ROW_HEIGHT + ROSTER_ROW_GAP);
     }
 
     @Override

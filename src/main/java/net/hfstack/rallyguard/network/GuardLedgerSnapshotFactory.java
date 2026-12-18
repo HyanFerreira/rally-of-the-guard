@@ -74,9 +74,11 @@ public final class GuardLedgerSnapshotFactory {
                     new GuardPresentationContext(player, guard, player.level())
             );
             GuardSquadView squad = RallyGuardApi.squads().find(player, guard);
-            boolean captain = RallyGuardApi.profiles().find(guard)
+            var profile = RallyGuardApi.profiles().find(guard);
+            boolean captain = profile
                     .map(GuardProfileView::captain)
                     .orElse(false);
+            int level = profile.map(GuardProfileView::level).orElse(1);
             guards.add(new GuardListS2CPayload.Entry(
                     guard.getId(),
                     guard.getUUID(),
@@ -99,7 +101,8 @@ public final class GuardLedgerSnapshotFactory {
                     captain,
                     (GuardCombatRole.isRanged(guard)
                             ? GuardUnitCategory.RANGED : GuardUnitCategory.INFANTRY).wireId(),
-                    GuardTaskSuspensions.hasSuspendedTask(guard)
+                    GuardTaskSuspensions.hasSuspendedTask(guard),
+                    level
             ));
         }
         return new GuardListS2CPayload(RallyConfig.squadsEnabled(), squads, namedRoutes, guards);

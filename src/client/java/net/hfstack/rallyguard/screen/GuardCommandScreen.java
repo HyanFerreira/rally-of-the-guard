@@ -29,9 +29,9 @@ public class GuardCommandScreen extends Screen {
     private static final int SECTION = 0xFF777777;
     private static final int DIVIDER = 0x88777777;
     private static final int MAX_PANEL_WIDTH = 700;
-    private static final int PANEL_HEIGHT = 306;
+    private static final int PANEL_HEIGHT = ScreenLayout.LEDGER_PANEL_HEIGHT;
     private static final int SCREEN_PAD = 12;
-    private static final int PANEL_PADDING = 12;
+    private static final int PANEL_PADDING = ScreenLayout.LEDGER_PANEL_PADDING;
     private static final int CONTENT_PADDING = GuiLayout.CONTENT_PADDING;
     private static final int SECTION_GAP = GuiLayout.SECTION_GAP;
     private static final int BUTTON_HEIGHT = GuiLayout.BUTTON_HEIGHT;
@@ -40,7 +40,7 @@ public class GuardCommandScreen extends Screen {
     public record Entry(int entityId, UUID guardId, String name, boolean patrolling, int status, boolean routeActive,
                         int routeWaitSeconds, List<GuardListS2CPayload.Point> routePoints,
                         Optional<Component> rank, Optional<Component> settlement,
-                        Optional<UUID> squadId, boolean captain, int categoryId, boolean dismissible) {
+                        Optional<UUID> squadId, boolean captain, int categoryId, boolean dismissible, int level) {
     }
 
     private final List<Entry> all = new ArrayList<>();
@@ -94,7 +94,8 @@ public class GuardCommandScreen extends Screen {
             all.add(new Entry(
                     entry.entityId(), entry.guardId(), entry.name(), entry.patrolling(), entry.status(),
                     entry.routeActive(), entry.routeWaitSeconds(), entry.routePoints(), entry.rank(),
-                    entry.settlement(), entry.squadId(), entry.captain(), entry.categoryId(), entry.dismissible()
+                    entry.settlement(), entry.squadId(), entry.captain(), entry.categoryId(), entry.dismissible(),
+                    entry.level()
             ));
         }
     }
@@ -379,7 +380,7 @@ public class GuardCommandScreen extends Screen {
                 current.entityId(), current.guardId(), current.name(), patrolling, status, routeActive,
                 current.routeWaitSeconds(), current.routePoints(), current.rank(), current.settlement(),
                 current.squadId(), current.captain(), current.categoryId(),
-                actionKeepsDismissible(status) && current.dismissible()
+                actionKeepsDismissible(status) && current.dismissible(), current.level()
         );
     }
 
@@ -394,7 +395,7 @@ public class GuardCommandScreen extends Screen {
         all.set(index, new Entry(
                 current.entityId(), current.guardId(), current.name(), active, status, active, waitSeconds,
                 List.copyOf(points), current.rank(), current.settlement(), current.squadId(), current.captain(),
-                current.categoryId(), false
+                current.categoryId(), false, current.level()
         ));
     }
 
@@ -403,7 +404,7 @@ public class GuardCommandScreen extends Screen {
         all.set(index, new Entry(
                 current.entityId(), current.guardId(), current.name(), current.patrolling(), current.status(),
                 current.routeActive(), waitSeconds, List.copyOf(points), current.rank(), current.settlement(),
-                current.squadId(), current.captain(), current.categoryId(), false
+                current.squadId(), current.captain(), current.categoryId(), false, current.level()
         ));
     }
 
@@ -501,19 +502,22 @@ public class GuardCommandScreen extends Screen {
             int rowY = ScreenLayout.ledgerRosterRowVerticalSpan(
                     font.lineHeight, contentTop, verticalLayout.compactHeader(),
                     CONTENT_PADDING, i - start).y();
+            ScreenLayout.TextLines textLines = ScreenLayout.rosterRowTextLines(
+                    rowY, 28, font.lineHeight, 2);
             int color = entry.guardId().equals(selectedGuard) ? GOLD : WHITE;
             String captain = entry.captain()
                     ? " · " + Component.translatable("gui.rallyguard.muster.captain").getString() : "";
             graphics.text(font, Component.literal(trimToWidth(
                             entry.name() + captain, rosterSpan.width() - CONTENT_PADDING * 2)),
-                    rosterSpan.x() + CONTENT_PADDING, rowY + 4, color);
+                    rosterSpan.x() + CONTENT_PADDING, textLines.firstY(), color);
             String squad = model.squadName(entry.squadId())
                     .orElseGet(() -> Component.translatable("gui.rallyguard.squad.scope_unassigned").getString());
-            String detail = presentationComponent(entry).map(Component::getString).orElse("");
-            detail = detail.isBlank() ? squad : detail + " · " + squad;
+            String detail = GuardSummaryText.rosterDetail(
+                    entry.level(), presentationComponent(entry), Component.literal(squad)
+            ).getString();
             graphics.text(font, Component.literal(trimToWidth(
                             detail, rosterSpan.width() - CONTENT_PADDING * 2)),
-                    rosterSpan.x() + CONTENT_PADDING, rowY + 16, MUTED);
+                    rosterSpan.x() + CONTENT_PADDING, textLines.secondY(), MUTED);
         }
         int pages = Math.max(1, (all.size() + perPage() - 1) / perPage());
         ScreenLayout.VerticalSpan pagerSpan = ScreenLayout.ledgerPagerVerticalSpan(
@@ -558,11 +562,13 @@ public class GuardCommandScreen extends Screen {
             Entry entry = selected.get();
             graphics.text(font, Component.literal(trimToWidth(entry.name(), rightW - CONTENT_PADDING * 2)),
                     rightX + CONTENT_PADDING, individualNameY, WHITE);
-            String status = statusComponent(entry.status()).getString();
             String squad = new SquadScreenModel(snapshot, scope).squadName(entry.squadId())
                     .orElseGet(() -> Component.translatable("gui.rallyguard.squad.scope_unassigned").getString());
-            String category = categoryComponent(entry.categoryId()).getString();
-            graphics.text(font, Component.literal(trimToWidth(status + " · " + category + " · " + squad,
+            String detail = GuardSummaryText.individualDetail(
+                    entry.level(), statusComponent(entry.status()), categoryComponent(entry.categoryId()),
+                    Component.literal(squad)
+            ).getString();
+            graphics.text(font, Component.literal(trimToWidth(detail,
                             rightW - CONTENT_PADDING * 2)),
                     rightX + CONTENT_PADDING, individualStatusY, MUTED);
         }

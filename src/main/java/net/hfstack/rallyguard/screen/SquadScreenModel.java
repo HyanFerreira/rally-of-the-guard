@@ -82,4 +82,21 @@ public final class SquadScreenModel {
     public int clampPage(int requestedPage, int perPage) {
         return Math.max(0, Math.min(requestedPage, pageCount(perPage) - 1));
     }
+
+    public static NameValidation validateName(String value, int maximumCodePoints) {
+        if (value == null) return NameValidation.EMPTY;
+        String normalized = value.trim();
+        if (normalized.isEmpty()) return NameValidation.EMPTY;
+        if (maximumCodePoints < 1
+                || normalized.codePointCount(0, normalized.length()) > maximumCodePoints) {
+            return NameValidation.TOO_LONG;
+        }
+        return NameValidation.VALID;
+    }
+
+    public enum NameValidation {
+        VALID,
+        EMPTY,
+        TOO_LONG
+    }
 }

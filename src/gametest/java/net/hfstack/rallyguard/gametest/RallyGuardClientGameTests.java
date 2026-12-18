@@ -1,5 +1,6 @@
 package net.hfstack.rallyguard.gametest;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.hfstack.rallyguard.client.quick.QuickCommandAction;
@@ -13,7 +14,10 @@ import net.hfstack.rallyguard.screen.QuickCommandScreen;
 import net.hfstack.rallyguard.screen.ScopedNamedRouteScreen;
 import net.hfstack.rallyguard.screen.SquadManagementScreen;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -75,6 +79,7 @@ public final class RallyGuardClientGameTests implements FabricClientGameTest {
 
     private static void ledgerAndSquadScreensExposeTheNewWorkflows(ClientGameTestContext context) {
         GuardListS2CPayload snapshot = commandSnapshot();
+        GuardListS2CPayload squadSnapshot = squadSnapshot(snapshot);
         context.getInput().resizeWindow(1440, 900);
         context.waitTicks(2);
         context.setScreen(() -> new GuardCommandScreen(snapshot));
@@ -92,6 +97,39 @@ public final class RallyGuardClientGameTests implements FabricClientGameTest {
         assertWidgetLabelsFit(context);
         context.takeScreenshot("command-ledger-empty-1440x900");
 
+        context.getInput().resizeWindow(1920, 957);
+        context.waitTicks(2);
+        context.setScreen(() -> new GuardCommandScreen(snapshot));
+        context.waitForScreen(GuardCommandScreen.class);
+        assertScreen(context, GuardCommandScreen.class, 20, false);
+        context.takeScreenshot("command-ledger-comparison-1920x957");
+
+        context.setScreen(() -> new SquadManagementScreen(squadSnapshot, GuardCommandScope.all()));
+        context.waitForScreen(SquadManagementScreen.class);
+        assertScreen(context, SquadManagementScreen.class, 21, false);
+        assertWidgetsInsideScreen(context);
+        assertWidgetLabelsFit(context);
+        context.takeScreenshot("squad-cards-responsive-1920x957");
+
+        context.runOnClient(client -> {
+            EditBox name = client.screen.children().stream()
+                    .filter(EditBox.class::isInstance)
+                    .map(EditBox.class::cast)
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("Squad name field is missing"));
+            name.setValue("1234567890123456789012345");
+            Button rename = client.screen.children().stream()
+                    .filter(Button.class::isInstance)
+                    .map(Button.class::cast)
+                    .filter(button -> button.getMessage().getString().equals(
+                            Component.translatable("gui.rallyguard.squad.rename").getString()))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("Squad rename button is missing"));
+            rename.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+        });
+        context.waitTicks(1);
+        context.takeScreenshot("squad-name-too-long-feedback");
+
         context.getInput().resizeWindow(854, 480);
         context.waitTicks(2);
         context.setScreen(() -> new GuardCommandScreen(snapshot));
@@ -101,7 +139,7 @@ public final class RallyGuardClientGameTests implements FabricClientGameTest {
         assertWidgetLabelsFit(context);
         context.takeScreenshot("command-ledger-categories-dismiss-routes");
 
-        context.setScreen(() -> new SquadManagementScreen(snapshot, GuardCommandScope.all()));
+        context.setScreen(() -> new SquadManagementScreen(squadSnapshot, GuardCommandScope.all()));
         context.waitForScreen(SquadManagementScreen.class);
         assertScreen(context, SquadManagementScreen.class, 18, false);
         assertWidgetsInsideScreen(context);
@@ -146,15 +184,32 @@ public final class RallyGuardClientGameTests implements FabricClientGameTest {
                 new GuardListS2CPayload.Entry(
                         1, UUID.fromString("f8426126-fd0f-4e79-aee9-c9cb51c33e62"), "Afonso", false, 1,
                         false, 5, List.of(), Optional.of(Component.literal("Veterano")), Optional.empty(),
-                        Optional.of(alphaId), Optional.empty(), true, GuardUnitCategory.INFANTRY.wireId(), true
+                        Optional.of(alphaId), Optional.empty(), true, GuardUnitCategory.INFANTRY.wireId(), true, 6
                 ),
                 new GuardListS2CPayload.Entry(
                         2, UUID.fromString("075c907d-3150-4609-a2c2-45db8fa775e6"), "Beatriz", false, 0,
                         false, 5, List.of(), Optional.of(Component.literal("Soldado")), Optional.empty(),
-                        Optional.of(bravoId), Optional.empty(), false, GuardUnitCategory.RANGED.wireId(), false
+                        Optional.of(bravoId), Optional.empty(), false, GuardUnitCategory.RANGED.wireId(), false, 3
                 )
         );
         return new GuardListS2CPayload(true, squads, routes, guards);
+    }
+
+    private static GuardListS2CPayload squadSnapshot(GuardListS2CPayload base) {
+        List<GuardListS2CPayload.Entry> guards = new java.util.ArrayList<>(base.entries());
+        guards.add(squadGuard(3, "Paula"));
+        guards.add(squadGuard(4, "Roseanna"));
+        guards.add(squadGuard(5, "Wilfred"));
+        return new GuardListS2CPayload(true, base.squads(), base.namedRoutes(), guards);
+    }
+
+    private static GuardListS2CPayload.Entry squadGuard(int entityId, String name) {
+        return new GuardListS2CPayload.Entry(
+                entityId, UUID.nameUUIDFromBytes(("squad-test-" + entityId).getBytes()), name,
+                false, 0, false, 5, List.of(), Optional.of(Component.literal("Recruit")),
+                Optional.empty(), Optional.empty(), Optional.empty(), false,
+                GuardUnitCategory.INFANTRY.wireId(), false, 2
+        );
     }
 
     private static void assertScreen(

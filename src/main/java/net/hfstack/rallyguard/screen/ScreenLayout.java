@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ScreenLayout {
+    public static final int LEDGER_PANEL_HEIGHT = 306;
+    public static final int LEDGER_PANEL_PADDING = 12;
+
     private ScreenLayout() {
     }
 
@@ -187,6 +190,35 @@ public final class ScreenLayout {
         return Math.max(1, (Math.max(0, cardHeight) - 18) / 30);
     }
 
+    public static int centeredRowsTop(
+            int cardTop,
+            int cardHeight,
+            int rowCount,
+            int rowHeight,
+            int rowGap
+    ) {
+        int safeRows = Math.max(0, rowCount);
+        int rowsHeight = safeRows * Math.max(0, rowHeight)
+                + Math.max(0, safeRows - 1) * Math.max(0, rowGap);
+        return centeredBlockY(cardTop, cardTop + Math.max(0, cardHeight), rowsHeight);
+    }
+
+    public static TextLines rosterRowTextLines(
+            int rowTop,
+            int rowHeight,
+            int lineHeight,
+            int lineGap
+    ) {
+        int safeLineHeight = Math.max(0, lineHeight);
+        int safeLineGap = Math.max(0, lineGap);
+        int firstY = centeredBlockY(
+                rowTop,
+                rowTop + Math.max(0, rowHeight),
+                safeLineHeight * 2 + safeLineGap
+        );
+        return new TextLines(firstY, firstY + safeLineHeight + safeLineGap);
+    }
+
     public static SectionHeader ledgerSectionHeader(int cardTop, int lineHeight, boolean compact) {
         int safeLineHeight = Math.max(0, lineHeight);
         int titleInset = compact ? 2 : 8;
@@ -205,6 +237,27 @@ public final class ScreenLayout {
                 contentBottom - Math.max(0, contentPadding) - safeButtonHeight,
                 safeButtonHeight
         );
+    }
+
+    public static VerticalSpan squadListCardVerticalSpan(
+            int contentTop,
+            int contentBottom,
+            int lineHeight,
+            boolean compactHeader,
+            boolean compactControls,
+            int contentPadding,
+            int buttonHeight,
+            int controlGap
+    ) {
+        int safePadding = Math.max(0, contentPadding);
+        int cardPadding = compactControls ? Math.max(2, safePadding / 5) : safePadding;
+        int pagerY = ledgerPagerVerticalSpan(contentBottom, buttonHeight, safePadding).y();
+        int footerTop = compactControls
+                ? pagerY - Math.max(0, buttonHeight) - Math.max(0, controlGap)
+                : pagerY;
+        int cardTop = ledgerSectionHeader(contentTop, lineHeight, compactHeader).dividerY();
+        int cardBottom = footerTop - cardPadding;
+        return new VerticalSpan(cardTop, Math.max(0, cardBottom - cardTop));
     }
 
     public static List<HorizontalSpan> evenlySpacedHorizontalSpans(int x, int width, int count, int gap) {
@@ -256,6 +309,70 @@ public final class ScreenLayout {
         );
     }
 
+    public static List<HorizontalSpan> equalColumnSpans(
+            int x,
+            int width,
+            int outerPadding,
+            int gap
+    ) {
+        int safePadding = Math.max(0, outerPadding);
+        int safeGap = Math.max(0, gap);
+        int innerWidth = Math.max(0, Math.max(0, width) - safePadding * 2);
+        List<Integer> columnWidths = evenlyDistributedSizes(Math.max(0, innerWidth - safeGap), 2);
+        int leftX = x + safePadding;
+        int rightX = leftX + columnWidths.getFirst() + safeGap;
+        return List.of(
+                new HorizontalSpan(leftX, columnWidths.getFirst()),
+                new HorizontalSpan(rightX, columnWidths.getLast())
+        );
+    }
+
+    public static SquadNavigationLayout squadNavigationLayout(
+            int controlsY,
+            int buttonHeight,
+            int gap
+    ) {
+        int safeHeight = Math.max(0, buttonHeight);
+        int safeGap = Math.max(0, gap);
+        int tabsY = controlsY + safeHeight + safeGap;
+        return new SquadNavigationLayout(tabsY, tabsY + safeHeight + safeGap);
+    }
+
+    public static SquadTabRow squadTabRow(int x, int width, int buttonWidth, int gap) {
+        int safeWidth = Math.max(0, width);
+        int safeButtonWidth = Math.min(Math.max(0, buttonWidth), safeWidth / 2);
+        int safeGap = Math.max(0, gap);
+        HorizontalSpan previous = new HorizontalSpan(x, safeButtonWidth);
+        HorizontalSpan next = new HorizontalSpan(x + safeWidth - safeButtonWidth, safeButtonWidth);
+        int tabsX = previous.x() + previous.width() + safeGap;
+        int tabsRight = Math.max(tabsX, next.x() - safeGap);
+        return new SquadTabRow(previous, new HorizontalSpan(tabsX, tabsRight - tabsX), next);
+    }
+
+    public static SquadTopControls squadTopControls(
+            int x,
+            int width,
+            int backWidth,
+            int renameWidth,
+            int newWidth,
+            int deleteWidth,
+            int gap
+    ) {
+        int safeBackWidth = Math.max(0, backWidth);
+        int safeRenameWidth = Math.max(0, renameWidth);
+        int safeNewWidth = Math.max(0, newWidth);
+        int safeDeleteWidth = Math.max(0, deleteWidth);
+        int safeGap = Math.max(0, gap);
+        int fixedWidth = safeBackWidth + safeRenameWidth + safeNewWidth + safeDeleteWidth + safeGap * 4;
+        int nameWidth = Math.max(0, Math.max(0, width) - fixedWidth);
+        HorizontalSpan back = new HorizontalSpan(x, safeBackWidth);
+        HorizontalSpan name = new HorizontalSpan(back.x() + back.width() + safeGap, nameWidth);
+        HorizontalSpan rename = new HorizontalSpan(name.x() + name.width() + safeGap, safeRenameWidth);
+        HorizontalSpan createNew = new HorizontalSpan(rename.x() + rename.width() + safeGap, safeNewWidth);
+        HorizontalSpan delete = new HorizontalSpan(createNew.x() + createNew.width() + safeGap, safeDeleteWidth);
+        return new SquadTopControls(back, name, rename, createNew, delete);
+    }
+
     public record HorizontalSpan(int x, int width) {
     }
 
@@ -266,6 +383,21 @@ public final class ScreenLayout {
     }
 
     public record TopBar(int titleY, int buttonsY, int contentY, int contentBottomY) {
+    }
+
+    public record SquadNavigationLayout(int tabsY, int contentY) {
+    }
+
+    public record SquadTabRow(HorizontalSpan previous, HorizontalSpan tabs, HorizontalSpan next) {
+    }
+
+    public record SquadTopControls(
+            HorizontalSpan back,
+            HorizontalSpan name,
+            HorizontalSpan rename,
+            HorizontalSpan createNew,
+            HorizontalSpan delete
+    ) {
     }
 
     public record TextLines(int firstY, int secondY) {

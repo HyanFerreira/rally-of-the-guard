@@ -176,4 +176,88 @@ class ScreenLayoutTest {
         assertEquals(12, columns.getFirst().x() - 12);
         assertEquals(12, 12 + 616 - columns.getLast().x() - columns.getLast().width());
     }
+
+    @Test
+    void equalColumnsReserveAClosedTransferGapAndKeepBothOuterInsets() {
+        List<ScreenLayout.HorizontalSpan> columns =
+                ScreenLayout.equalColumnSpans(100, 700, 14, 56);
+
+        assertEquals(List.of(
+                new ScreenLayout.HorizontalSpan(114, 308),
+                new ScreenLayout.HorizontalSpan(478, 308)
+        ), columns);
+        assertEquals(14, columns.getFirst().x() - 100);
+        assertEquals(56, columns.getLast().x()
+                - columns.getFirst().x() - columns.getFirst().width());
+        assertEquals(14, 800 - columns.getLast().x() - columns.getLast().width());
+    }
+
+    @Test
+    void squadNavigationUsesTheSameHalfPaddingAboveAndBelowTheButtons() {
+        ScreenLayout.SquadNavigationLayout navigation =
+                ScreenLayout.squadNavigationLayout(50, 20, 7);
+
+        assertEquals(new ScreenLayout.SquadNavigationLayout(77, 104), navigation);
+    }
+
+    @Test
+    void squadTabRowPinsNavigationButtonsToOppositeEdges() {
+        ScreenLayout.SquadTabRow row = ScreenLayout.squadTabRow(100, 672, 24, 4);
+
+        assertEquals(new ScreenLayout.SquadTabRow(
+                new ScreenLayout.HorizontalSpan(100, 24),
+                new ScreenLayout.HorizontalSpan(128, 616),
+                new ScreenLayout.HorizontalSpan(748, 24)
+        ), row);
+    }
+
+    @Test
+    void squadTopControlsKeepBackAndActionsInOneEvenlySpacedRow() {
+        ScreenLayout.SquadTopControls controls =
+                ScreenLayout.squadTopControls(100, 672, 70, 72, 52, 62, 4);
+
+        assertEquals(new ScreenLayout.SquadTopControls(
+                new ScreenLayout.HorizontalSpan(100, 70),
+                new ScreenLayout.HorizontalSpan(174, 400),
+                new ScreenLayout.HorizontalSpan(578, 72),
+                new ScreenLayout.HorizontalSpan(654, 52),
+                new ScreenLayout.HorizontalSpan(710, 62)
+        ), controls);
+    }
+
+    @Test
+    void squadListCardClosesAboveOneOrTwoFooterRows() {
+        ScreenLayout.VerticalSpan normal = ScreenLayout.squadListCardVerticalSpan(
+                104, 306, 9, false, false, 10, 20, 4);
+        ScreenLayout.VerticalSpan compact = ScreenLayout.squadListCardVerticalSpan(
+                110, 220, 9, true, true, 10, 20, 4);
+
+        assertEquals(new ScreenLayout.VerticalSpan(126, 140), normal);
+        assertEquals(new ScreenLayout.VerticalSpan(122, 42), compact);
+    }
+
+    @Test
+    void ledgerScreensShareTheSameOuterPanelMetrics() {
+        assertEquals(306, ScreenLayout.LEDGER_PANEL_HEIGHT);
+        assertEquals(12, ScreenLayout.LEDGER_PANEL_PADDING);
+    }
+
+    @Test
+    void squadRowsStayCenteredWhenSharedPaddingChangesTheCardHeight() {
+        int firstRowY = ScreenLayout.centeredRowsTop(100, 144, 4, 28, 2);
+
+        assertEquals(113, firstRowY);
+        assertEquals(13, firstRowY - 100);
+        assertEquals(13, 244 - (firstRowY + 4 * 28 + 3 * 2));
+    }
+
+    @Test
+    void rosterRowTextIsCenteredWithACompactTwoPixelLineGap() {
+        ScreenLayout.TextLines lines = ScreenLayout.rosterRowTextLines(
+                100, 28, 9, 2);
+
+        assertEquals(new ScreenLayout.TextLines(104, 115), lines);
+        assertEquals(4, lines.firstY() - 100);
+        assertEquals(4, 128 - lines.secondY() - 9);
+    }
 }
